@@ -30,12 +30,12 @@ export const project = (m: Matrix, x: number, y: number): Point => {
 export const squareOrigin = (i: number): Point => [i % 8, 7 - Math.floor(i / 8)];
 
 /** Room around a board for the model to read it, as its authors tested it: 15% each side, 25% of the width above. */
-export const cropAround = (corners: Corners<Point>): Roi => {
+export const cropAround = (corners: Corners<Point>, room = 1): Roi => {
   const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
   const x = Math.min(...xs), y = Math.min(...ys);
   const width = Math.max(...xs) - x, height = Math.max(...ys) - y;
-  const top = Math.max(0.15 * height, 0.25 * width);
-  return { x: x - 0.15 * width, y: y - top, width: 1.3 * width, height: height + top + 0.15 * height };
+  const side = 0.15 * room, top = Math.max(side * height, 0.25 * room * width);
+  return { x: x - side * width, y: y - top, width: (1 + 2 * side) * width, height: height + top + side * height };
 };
 
 export const isConvex = (corners: Corners<Point>): boolean => {

@@ -18,6 +18,9 @@ interface ScanOptions {
   onProgress?: (corners: Corners<Point> | null, done: number) => void;
 }
 
+/** How far off the fitted squares may be, in squares: to look closer, and to read. The player checks the result. */
+const ROUGH = 2.5, CLEAR = 0.9;
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -35,15 +38,22 @@ export const scanBoard = async (model: Model, media: HTMLVideoElement, options: 
       await wait(50);
       continue;
     }
-    const detection = await model.detect(media, roi);
+    let detection = await model.detect(media, roi);
     if (signal.aborted) return null;
 
-    if (roi === null && detection.board !== null && goodFit(detection, 1.5)) {
-      // Found it, but small in the frame: read again, closer in
-      roi = cropAround(detection.board.corners);
-      continue;
+    if (roi === null && goodFit(detection, ROUGH)) {
+      // Found it, but small in the frame: read again, closer in. With few pieces left the board can be harder to
+      // place up close, so try more room next, and settle for the first look if that was clear enough.
+      const rough = detection;
+      for (const room of [1, 2.5]) {
+        roi = cropAround(rough.board!.corners, room);
+        detection = await model.detect(media, roi);
+        if (signal.aborted) return null;
+        if (goodFit(detection, CLEAR)) break;
+      }
+      if (!goodFit(detection, CLEAR) && goodFit(rough, CLEAR)) detection = rough;
     }
-    if (roi === null || detection.board === null || !goodFit(detection)) {
+    if (!goodFit(detection, CLEAR)) {
       roi = null;
       average = new Average();
       last = "";
