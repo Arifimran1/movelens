@@ -1,7 +1,8 @@
 import type { Corners, Model, Point, Roi } from "@chesscam/recorder";
 import { videoReady } from "@chesscam/recorder";
 import { cropAround } from "./geometry";
-import { Average, goodFit, guessPosition, type PositionGuess } from "./reading";
+import type { Side } from "../chess/position";
+import { Average, goodFit, guessPosition, type PositionGuess, turnReading, turnsToFace } from "./reading";
 
 export interface ScanResult extends PositionGuess {
   corners: Corners<Point>;
@@ -15,6 +16,8 @@ interface ScanOptions {
   reads: [min: number, max: number];
   /** Give up after this many reads without a board; a live camera never does. */
   attempts?: number;
+  /** Whose side is nearest the camera. Left out, the model decides from the pieces. */
+  near?: Side;
   /** What has been learned about the player's own set. */
   adapt?: (update: number[][]) => number[][];
   onProgress?: (corners: Corners<Point> | null, done: number) => void;
@@ -30,7 +33,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * stopped.
  */
 export const scanBoard = async (model: Model, media: HTMLVideoElement, options: ScanOptions): Promise<ScanResult | null> => {
-  const { signal, reads: [min, max], attempts = Infinity, adapt = (u) => u, onProgress } = options;
+  const { signal, reads: [min, max], attempts = Infinity, near, adapt = (u) => u, onProgress } = options;
   let average = new Average();
   let roi: Roi | null = null;
   let misses = 0;
@@ -65,6 +68,8 @@ export const scanBoard = async (model: Model, media: HTMLVideoElement, options: 
       continue;
     }
 
+    // Later readings are turned to agree with the first
+    if (near !== undefined && average.count === 0) detection = turnReading(detection, turnsToFace(detection.board!.corners, near));
     const aligned = average.add(detection);
     const corners = aligned.board!.corners;
     roi = cropAround(corners);

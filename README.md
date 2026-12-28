@@ -2,7 +2,7 @@
 
 Point your phone at a chess board, confirm the position, and get coached move by move on the live camera view. Runs entirely on the phone, in English and Bangla.
 
-1. **Scan.** Finds the board and reads all 64 squares, averaging several camera frames.
+1. **Choose your side and scan.** Scan from your own seat: the side nearest you is taken as yours, and only your moves are suggested. The app finds the board and reads all 64 squares, averaging several camera frames.
 2. **Confirm.** Shows the position as a diagram and outlines squares it wasn't sure of. Tap to fix.
 3. **Coach.** Stockfish finds the best move. An arrow is drawn on the board itself, with a short reason.
 4. **Follow.** Each move you play is picked up from the camera, limited to legal moves.

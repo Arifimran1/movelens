@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { forcedTurn, impossibleSide, inferCastling, makeFen, placementFromFen, type Placement, problemWith } from "../src/chess/position";
 import { DEMO_FEN } from "../src/demo-fen";
 import { boardMatrix, cropAround, project } from "../src/vision/geometry";
-import { alignToPosition, Average, disagreements, guessPosition, LABELS, turnPlacement, turnReading } from "../src/vision/reading";
+import { alignToPosition, Average, disagreements, guessPosition, LABELS, turnPlacement, turnReading, turnsToFace } from "../src/vision/reading";
 
 const reading = (board: Placement, sure = 0.9): Detection => ({
   update: board.map((p) => LABELS.map((l) => (l === p ? sure : (1 - sure) / 12))),
@@ -52,6 +52,13 @@ describe("turning a board", () => {
     const fixed = alignToPosition(turnReading(reading(demo), k), demo);
     expect(disagreements(fixed.update, demo)).toBe(0);
     expect(fixed.board!.corners[0]).toEqual([10, 10]);
+  });
+  it.each([0, 1, 2, 3])("puts the player's side at the bottom of the picture (%i quarters off)", (k) => {
+    const off = turnReading(reading(demo), k);
+    // In the picture, a8 is top left: White sits at the bottom
+    expect(turnReading(off, turnsToFace(off.board!.corners, "w")).board!.corners[0]).toEqual([10, 10]);
+    // For Black at the bottom, a8 is bottom right
+    expect(turnReading(off, turnsToFace(off.board!.corners, "b")).board!.corners[0]).toEqual([99, 80]);
   });
   it("averages readings taken either way round", () => {
     const average = new Average();

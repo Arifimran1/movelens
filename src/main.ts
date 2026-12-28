@@ -37,7 +37,15 @@ type Level = 1 | 2 | 3;
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 let level = (Number(read("level")) || 3) as Level;
-let coachFor: CoachFor = "both";
+/** The side the player sits on. Only their moves are suggested, and their side is taken to be nearest the camera. */
+let mySide: Side = read("side") === "b" ? "b" : "w";
+let coachFor: CoachFor = mySide;
+const setSide = (value: CoachFor): void => {
+  coachFor = value;
+  if (value === "both") return;
+  mySide = value;
+  save("side", value);
+};
 let source: Source | null = null;
 /** Scanning to teach the app a board, rather than to play. */
 let teaching = false;
@@ -75,6 +83,7 @@ const dropSource = (): void => {
 const home = (): void => {
   dropSource();
   teaching = false;
+  coachFor = mySide;
   const scene = new DemoScene(900, 760);
   scene.selfMarked = scene.loop = true;
   scene.pace = 2600;
@@ -86,6 +95,7 @@ const home = (): void => {
       <div class="intro">
         <div class="top"><h1>MoveLens</h1><button type="button" class="plain" data-do="lang" lang="${lang === "bn" ? "en" : "bn"}">${t.language}</button></div>
         <p class="tagline">${t.tagline}</p>
+        <div class="mine"><p id="mine-label">${t.coachFor}</p>${segment("mine", [["w", t.white], ["b", t.black]], mySide)}</div>
         <button type="button" class="primary" data-do="scan">${t.scan}</button>
         <div class="others">
           <button type="button" class="secondary" data-do="photo">${t.photo}</button>
@@ -104,6 +114,7 @@ const home = (): void => {
   screen.querySelector(".hero")!.append(scene.media);
   on(screen, "lang", () => { setLang(lang === "bn" ? "en" : "bn"); home(); });
   on(screen, "scan", () => void openCamera());
+  screen.querySelectorAll<HTMLInputElement>("input[name=mine]").forEach((el) => { el.onchange = () => setSide(el.value as Side); });
   on(screen, "photo", pickPhoto);
   on(screen, "teach", () => teach());
   on(screen, "manual", () => confirm({ board: placementFromFen(START), unsure: new Set() }));
@@ -197,6 +208,7 @@ const openPhoto = async (file: File): Promise<void> => {
 
 const openDemo = (): void => {
   dropSource();
+  coachFor = "both";
   const scene = new DemoScene(900, 900);
   source = { kind: "demo", media: scene.media, scene, model: () => Promise.resolve(demoModel(scene)), stop: () => scene.destroy() };
   void scan();
@@ -272,6 +284,7 @@ const scan = async (): Promise<void> => {
       reads: from.kind === "photo" ? [2, 4] : [4, 12],
       attempts: from.kind === "photo" ? 3 : Infinity,
       adapt,
+      near: from.kind === "demo" ? undefined : mySide,
       onProgress: (corners, done) => {
         stage.see(corners);
         if (corners !== null) {
@@ -315,7 +328,10 @@ const confirm = (guess: Guess): void => {
   let unsure = new Set(guess.unsure);
   let selected: number | null = unsure.size > 0 ? [...unsure][0] : null;
   const scanned = source !== null;
-  let turn: Side = forcedTurn(board) ?? "w";
+  // Whoever scans wants a move now, so it's most likely their turn; a new game always starts with White
+  const likelyTurn = (): Side =>
+    forcedTurn(board) ?? (coachFor === "b" && makeFen(board, "w").split(" ")[0] !== START ? "b" : "w");
+  let turn = likelyTurn();
 
   const screen = h(`
     <main class="confirm">
@@ -356,11 +372,11 @@ const confirm = (guess: Guess): void => {
   };
   const draw = () => {
     drawBoard(boardEl, {
-      board, unsure, selected,
+      board, unsure, selected, flipped: coachFor === "b",
       label: (square, piece) => `${square} ${piece === "." ? t.emptySquare : pieceName(piece.toLowerCase() as "k")}`,
       onTap: (i) => { selected = i; draw(); }
     });
-    screen.querySelector(".status p")!.textContent = !scanned ? t.setupTip : unsure.size > 0 ? t.checkUnsure(num(unsure.size), unsure.size === 1) : t.checkSure;
+    screen.querySelector(".status p")!.textContent = !scanned ? t.setupTip : source!.kind !== "demo" && unsure.size === 0 ? `${t.checkSure} ${t.nearYou}` : unsure.size > 0 ? t.checkUnsure(num(unsure.size), unsure.size === 1) : t.checkSure;
     palette.classList.toggle("idle", selected === null);
     palette.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
       b.disabled = selected === null;
@@ -392,15 +408,16 @@ const confirm = (guess: Guess): void => {
     if (unsure.size > 0) selected = [...unsure][0];
     change(next);
   };
-  on(screen, "turn", () => {
-    const squares = turnPlacement(EMPTY_BOARD.map((_, i) => String(i)), 1).map(Number);
-    const marks = EMPTY_BOARD.map((_, i) => (unsure.has(i) ? "x" : "."));
-    unsure = new Set(turnPlacement(marks, 1).flatMap((m, i) => (m === "x" ? [i] : [])));
+  const turnBy = (quarters: number) => {
+    const move = <T,>(squares: T[]) => turnPlacement(EMPTY_BOARD.map((_, i) => String(i)), quarters).map((i) => squares[Number(i)]);
+    const marks = move(EMPTY_BOARD.map((_, i) => unsure.has(i)));
+    unsure = new Set(marks.flatMap((m, i) => (m ? [i] : [])));
     selected = null;
-    update = update && EMPTY_BOARD.map((_, i) => update![squares[i]]);
-    if (corners) corners = [corners[1], corners[2], corners[3], corners[0]];
-    change(turnPlacement(board, 1));
-  });
+    if (update) update = move(update);
+    if (corners) corners = [0, 1, 2, 3].map((i) => corners![(i + quarters) % 4]) as typeof corners;
+    change(move(board));
+  };
+  on(screen, "turn", () => turnBy(1));
   on(screen, "start-pos", () => replace(placementFromFen(START)));
   on(screen, "clear", () => replace([...EMPTY_BOARD]));
   on(screen, "back", () => (scanned ? void scan() : home()));
@@ -417,7 +434,16 @@ const confirm = (guess: Guess): void => {
     button.onclick = () => void savePhoto(new File([blob], `${makeFen(board, turn).split(" ")[0].replaceAll("/", "-")}.jpg`, { type: "image/jpeg" }));
   }, "image/jpeg", 0.92);
   screen.querySelectorAll<HTMLInputElement>("input[name=turn]").forEach((el) => { el.onchange = () => { turn = el.value as Side; draw(); }; });
-  screen.querySelectorAll<HTMLInputElement>("input[name=for]").forEach((el) => { el.onchange = () => { coachFor = el.value as CoachFor; }; });
+  screen.querySelectorAll<HTMLInputElement>("input[name=for]").forEach((el) => {
+    el.onchange = () => {
+      const before = mySide;
+      setSide(el.value as CoachFor);
+      // The side nearest the camera is theirs, so changing sides turns the scan round
+      if (scanned && source!.kind !== "demo" && mySide !== before) turnBy(2);
+      setTurn(likelyTurn());
+      draw();
+    };
+  });
   draw();
   show(screen);
 };

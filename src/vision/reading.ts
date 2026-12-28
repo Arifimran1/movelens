@@ -1,5 +1,5 @@
 import type { Corners, Detection, Point } from "@chesscam/recorder";
-import type { Placement } from "../chess/position";
+import type { Placement, Side } from "../chess/position";
 import { isConvex } from "./geometry";
 
 /** The model's classes, in the order of each square's probabilities. */
@@ -36,6 +36,25 @@ export const turnReading = (d: Detection, k: number): Detection => {
 };
 
 export const turnPlacement = (b: Placement, k: number): Placement => b.map((_, i) => b[sourceSquare(i, k)]);
+
+/**
+ * Quarters to turn a reading so that `side` sits nearest the bottom of the picture. A player scans from their own
+ * seat, so this settles which way round the board is better than guessing it from the pieces.
+ */
+export const turnsToFace = ([a8, h8, h1, a1]: Corners<Point>, side: Side): number => {
+  let up: Point = [a8[0] + h8[0] - a1[0] - h1[0], a8[1] + h8[1] - a1[1] - h1[1]];
+  let best = 0, top = -Infinity;
+  for (let k = 0; k < 4; k++) {
+    // White's own side is at the bottom when rank 8 points up the picture, where y gets smaller
+    const score = side === "w" ? -up[1] : up[1];
+    if (score > top) {
+      top = score;
+      best = k;
+    }
+    up = turnDirection(up, 1);
+  }
+  return best;
+};
 
 const FLOOR = 1e-3;
 
