@@ -5,7 +5,7 @@ import { Average, goodFit, guessPosition, type PositionGuess } from "./reading";
 
 export interface ScanResult extends PositionGuess {
   corners: Corners<Point>;
-  /** Each square's averaged probabilities. */
+  /** Each square's averaged probabilities, as the model gave them. */
   update: number[][];
 }
 
@@ -15,6 +15,8 @@ interface ScanOptions {
   reads: [min: number, max: number];
   /** Give up after this many reads without a board; a live camera never does. */
   attempts?: number;
+  /** What has been learned about the player's own set. */
+  adapt?: (update: number[][]) => number[][];
   onProgress?: (corners: Corners<Point> | null, done: number) => void;
 }
 
@@ -28,7 +30,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * stopped.
  */
 export const scanBoard = async (model: Model, media: HTMLVideoElement, options: ScanOptions): Promise<ScanResult | null> => {
-  const { signal, reads: [min, max], attempts = Infinity, onProgress } = options;
+  const { signal, reads: [min, max], attempts = Infinity, adapt = (u) => u, onProgress } = options;
   let average = new Average();
   let roi: Roi | null = null;
   let misses = 0;
@@ -66,7 +68,7 @@ export const scanBoard = async (model: Model, media: HTMLVideoElement, options: 
     const aligned = average.add(detection);
     const corners = aligned.board!.corners;
     roi = cropAround(corners);
-    const guess = guessPosition(average.mean);
+    const guess = guessPosition(adapt(average.mean));
     const text = guess.board.join("");
     onProgress?.(corners, Math.min(1, average.count / min));
     if ((average.count >= min && text === last) || average.count >= max) return { ...guess, corners, update: average.mean };

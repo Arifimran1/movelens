@@ -1,7 +1,7 @@
 import photos from "./bench-photos.json";
 import { type Placement, placementFromFen } from "./chess/position";
 import { asVideo } from "./demo";
-import { adaptRow, examplesFrom, learn } from "./vision/adapt";
+import { applyAdapter, study } from "./vision/lessons";
 import { loadReader } from "./vision/model";
 import { alignToPosition, guessPosition } from "./vision/reading";
 import { scanBoard } from "./vision/scanner";
@@ -67,17 +67,16 @@ const run = async () => {
     }
     say(`\n## ${look}. Found ${shots.length} of ${names.length}. Missed: ${missed.length > 12 ? missed.length : missed.join(" ")}`);
     const isStart = (s: Shot) => s.name.startsWith("rnbqkbnr-pppppppp-8-8-8-8-");
-    const starts = shots.filter(isStart), others = shots.filter((s) => !isStart(s));
-    const games = others.filter((_, i) => i % 6 === 0), tests = others.filter((_, i) => i % 6 !== 0);
-    if (tests.length === 0) continue;
-    report("Untaught", tests, (u) => u);
-    const lessons: [string, Shot[]][] = [["1 start", starts.slice(0, 1)], ["3 starts", starts.slice(0, 3)], [`4 starts and ${games.length} corrected scans`, [...starts, ...games]]];
-    for (const [title, taught] of lessons) {
-      if (taught.length === 0) continue;
-      for (const hold of [0.1, 0.02, 0.005]) {
-        const adapter = learn(taught.flatMap((s) => examplesFrom(s.update, s.truth)), hold);
-        report(`${title}, hold ${hold}`, tests, (u) => u.map((row) => adaptRow(adapter, row)));
-      }
+    const others = shots.filter((s) => !isStart(s));
+    // Every shot is judged by what was learned from others: one in three teaches, the rest test
+    for (const count of [3, 6, 12]) {
+      const step = Math.max(2, Math.floor(others.length / count));
+      const lessons = others.filter((_, i) => i % step === 0).slice(0, count), tests = others.filter((s) => !lessons.includes(s));
+      const begin = performance.now();
+      const { adapter, before, after } = study(lessons);
+      const ms = Math.round(performance.now() - begin);
+      report(`Untaught, on the ${tests.length} left`, tests, (u) => u);
+      report(`Taught ${lessons.length} (own check ${before.toFixed(2)} to ${after.toFixed(2)}, ${adapter ? "used" : "not used"}, ${ms} ms)`, tests, (u) => applyAdapter(adapter, u));
     }
   }
   state.textContent = "Finished";

@@ -49,6 +49,19 @@ export const makeFen = (b: Placement, turn: Side): string => {
 
 export const problemWith = (fen: string): PositionProblem | null => Position.validate(parseFen(fen));
 
+/**
+ * The side with more pieces than a game can produce, counting one promotion per missing pawn. Almost always a misread
+ * square, and the engine can't handle such a position.
+ */
+export const impossibleSide = (b: Placement): Side | null => {
+  for (const side of ["w", "b"] as const) {
+    const count = (piece: string) => b.filter((p) => p === (side === "w" ? piece.toUpperCase() : piece)).length;
+    const extra = Math.max(0, count("n") - 2) + Math.max(0, count("b") - 2) + Math.max(0, count("r") - 2) + Math.max(0, count("q") - 1);
+    if (count("p") + extra > 8) return side;
+  }
+  return null;
+};
+
 /** Only one side can be to move when the other's king is attacked; null when either could be. */
 export const forcedTurn = (b: Placement): Side | null => {
   const white = problemWith(makeFen(b, "w"));

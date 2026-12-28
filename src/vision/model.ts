@@ -60,11 +60,14 @@ export const loadReader = (onProgress: (fraction: number) => void): Promise<Mode
  * The model, with every reading turned the way round that fits the game being tracked. On its own the model works out
  * which side is White from the pieces, which can be wrong late in a game or after the players swap ends.
  */
-export const keepAligned = (model: Model, expected: () => Placement, onReading: (d: Detection) => void): Model => ({
+export const keepAligned = (
+  model: Model, expected: () => Placement, adapt: (update: number[][]) => number[][], onReading: (d: Detection) => void
+): Model => ({
   locates: model.locates,
   delete: () => undefined,
   detect: async (media, roi) => {
-    const aligned = alignToPosition(await model.detect(media, roi), expected());
+    const reading = await model.detect(media, roi);
+    const aligned = alignToPosition({ ...reading, update: adapt(reading.update) }, expected());
     onReading(aligned);
     return aligned;
   }

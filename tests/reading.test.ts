@@ -1,6 +1,6 @@
 import type { Detection } from "@chesscam/recorder";
 import { describe, expect, it } from "vitest";
-import { forcedTurn, inferCastling, makeFen, placementFromFen, type Placement, problemWith } from "../src/chess/position";
+import { forcedTurn, impossibleSide, inferCastling, makeFen, placementFromFen, type Placement, problemWith } from "../src/chess/position";
 import { DEMO_FEN } from "../src/demo-fen";
 import { boardMatrix, cropAround, project } from "../src/vision/geometry";
 import { alignToPosition, Average, disagreements, guessPosition, LABELS, turnPlacement, turnReading } from "../src/vision/reading";
@@ -21,6 +21,12 @@ describe("positions", () => {
   it("know who must move when a king is in check", () => {
     expect(forcedTurn(placementFromFen("4k3/8/8/8/8/8/8/4RK2"))).toBe("b");
     expect(forcedTurn(demo)).toBe(null);
+  });
+  it("notice more pieces than a game allows", () => {
+    expect(impossibleSide(placementFromFen("rnbqkbnr/pppppppp/8/8/3P4/8/PPPPPPPP/RNBQKBNR"))).toBe("w");
+    expect(impossibleSide(placementFromFen("rnbqkbnr/pppppppp/8/8/3b4/8/PPPPPPPP/RNBQKBNR"))).toBe("b");
+    expect(impossibleSide(placementFromFen("4k3/8/8/8/8/8/8/QQQQKQQQ"))).toBe(null);
+    expect(impossibleSide(demo)).toBe(null);
   });
   it("name what is wrong", () => expect(problemWith(makeFen(placementFromFen("4k3/8/8/8/8/8/8/8"), "w"))).toBe("kings"));
 });

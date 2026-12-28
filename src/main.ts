@@ -5,7 +5,7 @@ import { createRecorder, type Detection, type Game, makeBoard, type Model, newGa
 import { Chess } from "chess.js";
 import { type Advice, advise, verdict, whiteShare } from "./chess/coach";
 import { type Analysis, Engine } from "./chess/engine";
-import { EMPTY_BOARD, forcedTurn, makeFen, type Placement, placementFromFen, problemWith, type Side, squareIndex, squareName } from "./chess/position";
+import { EMPTY_BOARD, forcedTurn, impossibleSide, makeFen, type Placement, placementFromFen, problemWith, type Side, squareIndex, squareName } from "./chess/position";
 import { asVideo, demoModel, DemoScene } from "./demo";
 import { DEMO_FEN } from "./demo-fen";
 import { lang, num, pieceName, reasonText, setLang, t, verdictText } from "./i18n";
@@ -13,6 +13,7 @@ import { drawBoard } from "./ui/board";
 import { type Marks, Stage } from "./ui/overlay";
 import { pieceUrl } from "./ui/pieces";
 import { keepAligned, loadReader } from "./vision/model";
+import { addLesson, applyAdapter, ENOUGH, forgetLessons, learnedSoFar, lessonCount } from "./vision/lessons";
 import { disagreements, goodFit, turnPlacement } from "./vision/reading";
 import { scanBoard } from "./vision/scanner";
 
@@ -38,6 +39,12 @@ const save = (key: string, value: string) => { try { localStorage.setItem(key, v
 let level = (Number(read("level")) || 3) as Level;
 let coachFor: CoachFor = "both";
 let source: Source | null = null;
+/** Scanning to teach the app a board, rather than to play. */
+let teaching = false;
+
+/** Corrects a reading for the player's own set. The demo isn't their set. */
+const adapt = (update: number[][]): number[][] =>
+  source?.kind === "demo" ? update : applyAdapter(learnedSoFar().adapter, update);
 /** Undoes the current screen: its timers, loops and listeners. */
 let leave: () => void = () => undefined;
 
@@ -67,6 +74,7 @@ const dropSource = (): void => {
 
 const home = (): void => {
   dropSource();
+  teaching = false;
   const scene = new DemoScene(900, 760);
   scene.selfMarked = scene.loop = true;
   scene.pace = 2600;
@@ -82,6 +90,7 @@ const home = (): void => {
         <div class="others">
           <button type="button" class="secondary" data-do="photo">${t.photo}</button>
           <button type="button" class="secondary" data-do="manual">${t.manual}</button>
+          <button type="button" class="secondary" data-do="teach">${t.teach}</button>
           <button type="button" class="secondary" data-do="demo">${t.demo}</button>
         </div>
         <p class="note">${t.privacy} ${t.download}</p>
@@ -90,18 +99,53 @@ const home = (): void => {
           <p>${t.builtBy}</p>
           <nav><a href="https://arifimran1.github.io/">${t.portfolio}</a><a href="https://www.linkedin.com/in/arifimran1/">LinkedIn</a><a href="https://github.com/Arifimran1">GitHub</a><a href="/licences.txt">${t.source}</a></nav>
         </footer>
-        <input type="file" accept="image/*" hidden>
       </div>
     </main>`);
   screen.querySelector(".hero")!.append(scene.media);
-  const file = screen.querySelector<HTMLInputElement>("input[type=file]")!;
   on(screen, "lang", () => { setLang(lang === "bn" ? "en" : "bn"); home(); });
   on(screen, "scan", () => void openCamera());
-  on(screen, "photo", () => file.click());
+  on(screen, "photo", pickPhoto);
+  on(screen, "teach", () => teach());
   on(screen, "manual", () => confirm({ board: placementFromFen(START), unsure: new Set() }));
   on(screen, "demo", openDemo);
-  file.onchange = () => { if (file.files?.[0]) void openPhoto(file.files[0]); };
   show(screen, () => scene.destroy());
+};
+
+const pickPhoto = (): void => {
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/*";
+  file.onchange = () => { if (file.files?.[0]) void openPhoto(file.files[0]); };
+  file.click();
+};
+
+// ---- Teach
+
+const teach = (note = ""): void => {
+  teaching = true;
+  const count = lessonCount();
+  const one = (n: number) => num(n.toFixed(1));
+  const { adapter, before, after } = learnedSoFar();
+  const result = note || (count === 0 ? "" : count < ENOUGH ? t.teachMore : before === 0 ? t.teachFine
+    : adapter === null ? t.teachNoGain : t.teachGain(one(before), one(after)));
+  const screen = h(`
+    <main class="message teach">
+      <h2>${t.teach}</h2>
+      <p>${t.teachHow}</p>
+      <div class="learned" role="status"><strong>${count === 0 ? t.teachNone : t.teachCount(num(count), count === 1)}</strong>${result ? `<p>${result}</p>` : ""}</div>
+      <div class="stack">
+        <button type="button" class="primary" data-do="scan">${t.scan}</button>
+        <button type="button" class="secondary" data-do="photo">${t.photo}</button>
+        ${count > 0 ? `<button type="button" class="secondary" data-do="forget">${t.forget}</button>` : ""}
+        <button type="button" class="secondary" data-do="home">${t.back}</button>
+      </div>
+      <p class="note">${t.teachStays}</p>
+    </main>`);
+  on(screen, "scan", () => { if (source?.kind === "camera") void scan(); else void openCamera(); });
+  on(screen, "photo", pickPhoto);
+  on(screen, "forget", () => { forgetLessons(); teach(); });
+  on(screen, "home", home);
+  show(screen);
 };
 
 // ---- Where the picture comes from
@@ -169,8 +213,8 @@ const message = (title: string, tip: string, retry?: () => void): void => {
         <button type="button" class="secondary" data-do="home">${t.back}</button></div>` : ""}
     </main>`);
   if (retry) on(screen, "retry", retry);
-  on(screen, "manual", () => { dropSource(); confirm({ board: placementFromFen(START), unsure: new Set() }); });
-  on(screen, "home", home);
+  on(screen, "manual", () => { dropSource(); teaching = false; confirm({ board: placementFromFen(START), unsure: new Set() }); });
+  on(screen, "home", () => (teaching ? teach() : home()));
   show(screen);
 };
 
@@ -192,7 +236,7 @@ const scan = async (): Promise<void> => {
       </section>
     </main>`);
   screen.prepend(stage.el);
-  on(screen, "home", home);
+  on(screen, "home", () => (teaching ? teach() : home()));
   const bar = screen.querySelector("progress")!;
   const say = (title: string, tip = "", value: number | null = 0) => {
     const h2 = screen.querySelector("h2")!, p = screen.querySelector(".status p")!;
@@ -227,6 +271,7 @@ const scan = async (): Promise<void> => {
       signal: stop.signal,
       reads: from.kind === "photo" ? [2, 4] : [4, 12],
       attempts: from.kind === "photo" ? 3 : Infinity,
+      adapt,
       onProgress: (corners, done) => {
         stage.see(corners);
         if (corners !== null) {
@@ -241,8 +286,12 @@ const scan = async (): Promise<void> => {
     if (stop.signal.aborted) return;
     if (result === null) return message(t.photoFail, t.photoFailTip);
     navigator.vibrate?.(40);
+    const { media } = from;
+    const picture = document.createElement("canvas");
+    Object.assign(picture, { width: media.videoWidth, height: media.videoHeight });
+    picture.getContext("2d")!.drawImage(media, 0, 0);
     confirm({
-      board: result.board, corners: result.corners,
+      board: result.board, corners: result.corners, update: result.update, picture: from.kind === "demo" ? undefined : picture,
       unsure: new Set(result.confidence.flatMap((c, i) => (c < UNSURE ? [i] : [])))
     });
   } catch (error) {
@@ -253,10 +302,16 @@ const scan = async (): Promise<void> => {
 
 // ---- Confirm
 
-interface Guess { board: Placement; unsure: Set<number>; corners?: NonNullable<Detection["board"]>["corners"] }
+interface Guess {
+  board: Placement;
+  unsure: Set<number>;
+  corners?: NonNullable<Detection["board"]>["corners"];
+  update?: number[][];
+  picture?: HTMLCanvasElement;
+}
 
 const confirm = (guess: Guess): void => {
-  let { board, corners } = guess;
+  let { board, corners, update } = guess;
   let unsure = new Set(guess.unsure);
   let selected: number | null = unsure.size > 0 ? [...unsure][0] : null;
   const scanned = source !== null;
@@ -272,13 +327,14 @@ const confirm = (guess: Guess): void => {
           <button type="button" class="secondary" data-do="turn">${t.turnBoard}</button>
           <button type="button" class="secondary" data-do="start-pos">${t.startPos}</button>
           <button type="button" class="secondary" data-do="clear">${t.clear}</button>
+          ${guess.picture ? `<button type="button" class="secondary" data-do="save" disabled>${t.savePhoto}</button>` : ""}
         </div>
-        <div class="choices">
+        <div class="choices"${teaching ? " hidden" : ""}>
           <div><p id="turn-label">${t.whoseTurn}</p>${segment("turn", [["w", t.white], ["b", t.black]], turn)}</div>
           <div><p id="for-label">${t.coachFor}</p>${segment("for", [["w", t.white], ["b", t.black], ["both", t.both]], coachFor)}</div>
         </div>
         <p class="problem" role="alert"></p>
-        <div class="stack row go"><button type="button" class="primary" data-do="go">${t.start}</button>
+        <div class="stack row go"><button type="button" class="primary" data-do="go">${teaching ? t.teachSave : t.start}</button>
         <button type="button" class="secondary" data-do="back">${scanned ? t.rescan : t.back}</button></div>
       </section>
     </main>`);
@@ -290,6 +346,9 @@ const confirm = (guess: Guess): void => {
     `<button type="button" data-piece="." class="erase">${t.emptySquare}</button>`;
 
   const problem = (): string => {
+    if (teaching) return ""; // Any arrangement will do to learn from
+    const crowded = impossibleSide(board);
+    if (crowded !== null) return t.pCrowded(t.side[crowded]);
     const fen = makeFen(board, turn);
     const found = problemWith(fen);
     if (found !== null) return { "empty": t.pEmpty, "kings": t.pKings, "pawns-on-backrank": t.pPawns, "opposite-check": t.pCheck }[found];
@@ -334,20 +393,46 @@ const confirm = (guess: Guess): void => {
     change(next);
   };
   on(screen, "turn", () => {
+    const squares = turnPlacement(EMPTY_BOARD.map((_, i) => String(i)), 1).map(Number);
     const marks = EMPTY_BOARD.map((_, i) => (unsure.has(i) ? "x" : "."));
     unsure = new Set(turnPlacement(marks, 1).flatMap((m, i) => (m === "x" ? [i] : [])));
     selected = null;
+    update = update && EMPTY_BOARD.map((_, i) => update![squares[i]]);
     if (corners) corners = [corners[1], corners[2], corners[3], corners[0]];
     change(turnPlacement(board, 1));
   });
   on(screen, "start-pos", () => replace(placementFromFen(START)));
   on(screen, "clear", () => replace([...EMPTY_BOARD]));
   on(screen, "back", () => (scanned ? void scan() : home()));
-  on(screen, "go", () => void coach(makeFen(board, turn), corners));
+  on(screen, "go", () => {
+    const used = update !== undefined && source?.kind !== "demo" && addLesson({ update, truth: board });
+    if (teaching) teach(used ? "" : t.teachOdd);
+    else void coach(makeFen(board, turn), corners);
+  });
+  // Named by its position, so the photo can be used to test or train the reader
+  guess.picture?.toBlob((blob) => {
+    const button = screen.querySelector<HTMLButtonElement>("[data-do=save]");
+    if (blob === null || button === null) return;
+    button.disabled = false;
+    button.onclick = () => void savePhoto(new File([blob], `${makeFen(board, turn).split(" ")[0].replaceAll("/", "-")}.jpg`, { type: "image/jpeg" }));
+  }, "image/jpeg", 0.92);
   screen.querySelectorAll<HTMLInputElement>("input[name=turn]").forEach((el) => { el.onchange = () => { turn = el.value as Side; draw(); }; });
   screen.querySelectorAll<HTMLInputElement>("input[name=for]").forEach((el) => { el.onchange = () => { coachFor = el.value as CoachFor; }; });
   draw();
   show(screen);
+};
+
+const savePhoto = async (file: File): Promise<void> => {
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+    // Closing the share sheet without choosing is fine
+    await navigator.share({ files: [file] }).catch(() => undefined);
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 };
 
 // ---- Coach
@@ -557,7 +642,7 @@ const coach = async (startFen: string, corners?: Guess["corners"]): Promise<void
   const model = await from.model();
   if (closed) return;
   recorder = createRecorder({
-    model: keepAligned(model, () => placementFromFen(game.fen), (reading) => {
+    model: keepAligned(model, () => placementFromFen(game.fen), adapt, (reading) => {
       if (closed || !goodFit(reading)) return;
       seen = performance.now();
       stage!.see(reading.board!.corners);

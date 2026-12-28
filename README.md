@@ -9,6 +9,12 @@ Point your phone at a chess board, confirm the position, and get coached move by
 
 Hint levels (piece, square, full move) make it a coach rather than an answer key. You can also use a photo, set a position up by hand, or watch the demo.
 
+## Teaching it your board
+
+The board reader was trained by its authors on about 100,000 chess images, but every set and room is different. Each time you confirm a scan, the app compares what it read with what you corrected and learns the difference, on your phone. It only uses what it learned if that reduces mistakes on boards it wasn't taught with. **Teach it your board** on the home screen does this without playing. Use positions from the middle of a game: the starting position taught it almost nothing in tests.
+
+`/bench.html` runs the real reader on 48 labelled photos, as taken and with changed colours, light and focus, with and without teaching. The reader's authors trained on most of these photos, so the unchanged ones look better than a new board will.
+
 **Fair play:** for learning and friendly games. Using it in a rated or tournament game is cheating.
 
 ## Run it
@@ -32,7 +38,7 @@ Push this folder to a public GitHub repository, then choose **Add New > Project*
 
 | Folder | What it does |
 |---|---|
-| `src/vision` | Finding and reading the board, turning readings the right way round, perspective |
+| `src/vision` | Finding and reading the board, learning from corrections, perspective |
 | `src/chess` | Positions, the Stockfish worker, and the reasons given for moves |
 | `src/ui` | The drawing layer over the camera and the flat diagram |
 | `src/demo.ts` | The demo board, with a simulated camera reading |
@@ -42,6 +48,7 @@ Push this folder to a public GitHub repository, then choose **Add New > Project*
 
 - One picture can't show castling rights or en passant. A king and rook on their home squares are assumed to be able to castle; en passant works for moves played while the app is following.
 - Works best with standard Staunton pieces, all four corners in view, and the camera above one player's side.
+- With only a few pieces left (roughly six or fewer) the board is often not found. Set it up by hand.
 - Moves tapped on the diagram always promote to a queen.
 
 ## Licence
