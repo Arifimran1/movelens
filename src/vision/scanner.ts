@@ -5,6 +5,8 @@ import { Average, goodFit, guessPosition, type PositionGuess } from "./reading";
 
 export interface ScanResult extends PositionGuess {
   corners: Corners<Point>;
+  /** Each square's averaged probabilities. */
+  update: number[][];
 }
 
 interface ScanOptions {
@@ -57,7 +59,7 @@ export const scanBoard = async (model: Model, media: HTMLVideoElement, options: 
     const guess = guessPosition(average.mean);
     const text = guess.board.join("");
     onProgress?.(corners, Math.min(1, average.count / min));
-    if ((average.count >= min && text === last) || average.count >= max) return { ...guess, corners };
+    if ((average.count >= min && text === last) || average.count >= max) return { ...guess, corners, update: average.mean };
     last = text;
     await wait(30);
   }

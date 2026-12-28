@@ -29,6 +29,7 @@ const runtime = (): Plugin => ({
 export default defineConfig({
   plugins: [runtime()],
   define: { __LOCAL_MODEL__: hasModel, __LITERT_VERSION__: JSON.stringify(version) },
+  build: { rollupOptions: { input: ["index.html", "bench.html"] } },
   worker: { format: "es" },
   optimizeDeps: { exclude: ["@chesscam/recorder", "stockfish"] },
   server: { headers },
