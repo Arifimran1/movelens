@@ -1,0 +1,26 @@
+MoveLens
+Copyright (C) 2026 Imran Arif. Free software under the GNU General Public License, version 3 or later.
+Source code: https://github.com/Arifimran1/movelens
+
+This app includes:
+
+Stockfish.js 19, GPL-3.0. (c) 2026 Chess.com, LLC, based on Stockfish by T. Romstad, M. Costalba, J. Kiiski, G. Linscott and contributors.
+https://github.com/nmrugg/stockfish.js
+
+@chesscam/recorder, MIT. Copyright (c) 2026 ChessCam. Move tracking and board fitting.
+https://github.com/Pbatch/ChessCamRecorder
+
+chesscam-mobilenetv4, the board-reading model, MIT. By Peter Batchelor (ChessCam), based on ChessQueries.
+https://huggingface.co/PBatch23888/chesscam-mobilenetv4
+
+LiteRT.js, Apache-2.0. Google. Runs the model in the browser.
+https://www.npmjs.com/package/@litertjs/core
+
+chess.js, BSD-2-Clause. Copyright (c) Jeff Hlywa.
+https://github.com/jhlywa/chess.js
+
+Chess piece drawings by Colin M.L. Burnett (cburnett), GPL-2.0 or later.
+https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces
+
+Anek Latin and Anek Bangla typefaces, SIL Open Font License 1.1. Ek Type.
+https://github.com/EkType/Anek

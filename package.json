@@ -1,0 +1,38 @@
+{
+  "name": "movelens",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "description": "Point your phone at a chess board, confirm the position, and get coached move by move on the live camera view.",
+  "author": "Imran Arif <arifimran.cse@gmail.com> (https://arifimran1.github.io/)",
+  "scripts": {
+    "dev": "vite",
+    "model": "node scripts/fetch-model.mjs",
+    "prebuild": "node scripts/fetch-model.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chesscam/recorder": "^0.6.0",
+    "@fontsource-variable/anek-bangla": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.1",
+    "chess.js": "^1.4.0",
+    "stockfish": "^19.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arifimran1/movelens.git"
+  }
+}
